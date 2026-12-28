@@ -1,0 +1,48 @@
+name: build
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-arm64:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Ensure arm64 Rust target
+        run: rustup target add aarch64-apple-darwin
+
+      - name: Run unit tests
+        run: cargo test --verbose
+
+      - name: Build release binary (arm64)
+        run: cargo build --release --target aarch64-apple-darwin
+
+      - name: Ad-hoc sign and inspect
+        run: |
+          BIN="target/aarch64-apple-darwin/release/chargebar"
+          codesign --force --sign - "$BIN"
+          file "$BIN"
+          ls -lh "$BIN"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chargebar-macos-arm64
+          path: target/aarch64-apple-darwin/release/chargebar
+
+      - name: Publish GitHub Release v0.1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BIN="target/aarch64-apple-darwin/release/chargebar"
+          gh release create v0.1.0 "$BIN" \
+            --title "ChargeBar v0.1.0" \
+            --notes "Native Rust macOS arm64 build for UniXNU (macOS 27 solid-capsule battery indicator)." \
+            || gh release upload v0.1.0 "$BIN" --clobber
